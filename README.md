@@ -63,6 +63,8 @@ Set `FRONTEND_URL` to the exact deployed console origin. Use an independent Neon
 
 After deploying, verify API health and the public config, use the React console to change a rule, and use the deployed host to open both remotes. Check the browser Network and Console panels to confirm that remote entry files and chunks load from the two remote domains. A route displays an error and a retry control if its remote cannot load or shares a different SDK instance.
 
+For automatic production deployments, connect each Vercel project to this repository and set its production branch to `main`. Push or merge changes to `main`, then check the production deployment for that commit in Vercel. The projects build from the five root directories listed above. Production environment variables are managed in each Vercel project's settings.
+
 ### Verify separate provider projects
 
 - In GA4, create a demo property and web stream for the storefront. Disable enhanced measurement on that stream so the demo's routing rules control the sample events. Copy the `G-…` measurement ID into the console, enable GA4, reload the host, and check Realtime or DebugView.
