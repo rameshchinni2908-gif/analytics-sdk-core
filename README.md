@@ -37,11 +37,11 @@ The API starts with an embedded PostgreSQL database persisted under `apps/api/.d
 | Products remote | `http://localhost:4201` |
 | Checkout remote | `http://localhost:4202` |
 
-Sign in locally with `demo@example.test` and `analytics-demo-local` unless you supplied overrides. The demo's providers start disabled until you supply their browser identifiers. The `dev:api`, `dev:dashboard`, `dev:host`, `dev:products` and `dev:checkout` scripts start each app individually. Build the SDK first with `npm run build -w packages/sdk` before starting an Angular app by itself. Run `npm run build` for the production builds and `npm test` for package checks.
+Sign in locally with `demo@example.test` and `analytics-demo-local` unless you supplied overrides. The demo's providers start disabled until you supply their browser identifiers. The `dev:api`, `dev:dashboard`, `dev:host`, `dev:products` and `dev:checkout` scripts start each app individually. Run `npm run build:shared` before starting an Angular app by itself. Run `npm run build` for the production builds.
 
 ## Follow an event
 
-1. Open **Analytics Demo** in the console. Edit the GA4 or Mixpanel provider and save its browser identifier and enabled state. Then use **Routing** to create or update a rule.
+1. Open **Analytics Demo Store** in the console. Edit the GA4 or Mixpanel provider and save its browser identifier and enabled state. Then use **Routing** to create or update a rule.
 2. Open or reload the Angular host. It initializes the shared SDK using `/api/config/analytics-demo/sdk`, queues early host events and lazy-loads each independently served remote as you navigate.
 3. In **Products**, select an item or change the cart. Open **Checkout** and click **Begin checkout**. The same SDK instance receives host events alongside `product_view`, `item_click`, `add_to_cart`, `remove_from_cart`, `view_start`, `view_end`, `begin_checkout` and `scroll_depth`. The remotes also initialize their own SDK when used as standalone apps.
 4. The router unions all enabled matching rules. Exact names and `*` wildcards are supported. Unmatched events and matching rules with `includeDefaults` use all enabled providers. An enabled rule with no selected providers and no defaults suppresses matching events unless another matching rule adds a destination. Each selected, enabled provider receives at most one delivery per event.

@@ -20,7 +20,8 @@ module.exports = ({ project, name, exposes }) => {
   }
 
   return {
-    output: { uniqueName: name, publicPath: 'auto', crossOriginLoading: 'anonymous', chunkLoadTimeout: 15000 },
+    // The Angular dev builder injects its style runtime as a classic script.
+    output: { uniqueName: name, publicPath: 'auto', scriptType: false, crossOriginLoading: 'anonymous', chunkLoadTimeout: 15000 },
     optimization: { runtimeChunk: false },
     plugins: [
       new webpack.container.ModuleFederationPlugin({

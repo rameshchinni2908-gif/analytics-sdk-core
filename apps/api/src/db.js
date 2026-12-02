@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import { providerInput } from './validation.js';
@@ -75,7 +77,7 @@ async function seedDemo(client, config) {
     `INSERT INTO analytics_demo.applications (id, guid, owner_id, name, type, env, description)
      VALUES ($1, $2, $3, 'Analytics Demo Store', 'web', 'development', 'The Angular host and two federated remotes.')
      ON CONFLICT (guid) DO NOTHING RETURNING id`,
-    [appId, config.appGuid],
+    [appId, config.appGuid, userId],
   );
   if (!apps.length) return;
 
@@ -135,7 +137,13 @@ export function createDatabase(config) {
     }
 
     const { PGlite } = await import('@electric-sql/pglite');
-    connection ??= await PGlite.create(config.embeddedPath);
+    if (!connection) {
+      const path = config.embeddedPath.replace(/^file:\/\//, '');
+      if (path && !/^(memory|idb|opfs-ahp):\/\//.test(path)) {
+        await mkdir(dirname(resolve(path)), { recursive: true });
+      }
+      connection = await PGlite.create(config.embeddedPath);
+    }
     await connection.transaction(async (transaction) => {
       await transaction.exec(migration);
       await seedDemo(transaction, config);

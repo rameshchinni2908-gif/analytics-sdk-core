@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "cd ../.. && npm run build --workspace packages/sdk && npm run build --workspace apps/host",
+  "buildCommand": "cd ../.. && npm run build --workspace packages/sdk && npm run build --workspace packages/angular-demo && npm run build --workspace apps/host",
   "outputDirectory": "dist",
   "rewrites": [
     {

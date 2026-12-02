@@ -39,6 +39,8 @@
         "serve": {
           "builder": "@angular-builders/custom-webpack:dev-server",
           "options": {
+            "liveReload": false,
+            "hmr": false,
             "headers": {
               "Access-Control-Allow-Origin": "*"
             }

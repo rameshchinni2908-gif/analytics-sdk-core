@@ -40,7 +40,6 @@ async function registerContainer(name: RemoteName): Promise<Container> {
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.async = true;
-    script.type = 'module';
     script.src = url.href;
     script.crossOrigin = 'anonymous';
     const timer = window.setTimeout(() => finish(new Error(`Timed out loading ${name}.`)), 12000);
