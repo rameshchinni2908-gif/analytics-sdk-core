@@ -1,0 +1,54 @@
+<section class="intro" aria-labelledby="checkout-heading">
+  <span class="eyebrow">Fieldshop orders</span>
+  <h1 id="checkout-heading">Checkout</h1>
+  <p>Review your items and start a demo checkout.</p>
+</section>
+
+<div class="checkout-layout">
+  <section class="panel summary" aria-labelledby="order-heading">
+    <div class="summary-heading">
+      <h2 id="order-heading">Order summary</h2>
+      <span>{{ quantity() }} {{ quantity() === 1 ? 'item' : 'items' }}</span>
+    </div>
+    @if (items().length) {
+      <ul class="line-items">
+        @for (line of items(); track line.product.id) {
+          <li>
+            <div><strong>{{ line.product.name }}</strong><br><small>Qty {{ line.quantity }}</small></div>
+            <span>{{ formatPrice(line.product.price * line.quantity) }}</span>
+          </li>
+        }
+      </ul>
+      <div class="total"><span>Order total</span><strong>{{ formatPrice(total()) }}</strong></div>
+    } @else {
+      <p class="empty-cart">Add a product to the cart or use a sample order.</p>
+      <button class="button secondary" type="button" (click)="useSampleOrder()">Load sample order</button>
+    }
+  </section>
+
+  <section class="panel summary checkout-action" aria-labelledby="continue-heading">
+    <h2 id="continue-heading">Continue to checkout</h2>
+    <p>This demo stops before payment.</p>
+    <button class="button" type="button" [disabled]="started() || !items().length" (click)="checkout()">Begin checkout</button>
+    @if (started()) {
+      <p class="confirmation" role="status">Checkout started.</p>
+    }
+  </section>
+</div>
+
+<section class="checkout-details" aria-labelledby="details-heading">
+  <h2 id="details-heading">Order details</h2>
+  <p>Scroll through the details to try the checkout page’s scroll-depth events.</p>
+  <article class="panel detail-card">
+    <h3>Delivery</h3>
+    <p>A full checkout would confirm your delivery address and show the available shipping options.</p>
+  </article>
+  <article class="panel detail-card">
+    <h3>Payment</h3>
+    <p>The order total above uses Indian rupees and reflects the quantity of each item in your cart.</p>
+  </article>
+  <article class="panel detail-card">
+    <h3>Order confirmation</h3>
+    <p>Your demo checkout ends after the Begin checkout action records the contents of your order.</p>
+  </article>
+</section>

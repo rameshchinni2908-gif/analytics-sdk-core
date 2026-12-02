@@ -1,0 +1,17 @@
+{
+  "name": "analytics-platform",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {"node": "24.x"},
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build": "npm run build -w @analytics-demo/sdk && npm run build -w @analytics-demo/config-api && npm run build -w @analytics-demo/dashboard && npm run build -w @analytics-demo/products && npm run build -w @analytics-demo/checkout && npm run build -w @analytics-demo/host",
+    "dev": "npm run build -w @analytics-demo/sdk && node scripts/dev.mjs",
+    "dev:api": "npm run dev -w @analytics-demo/config-api",
+    "dev:dashboard": "npm run dev -w @analytics-demo/dashboard",
+    "dev:host": "npm run dev -w @analytics-demo/host",
+    "dev:products": "npm run dev -w @analytics-demo/products",
+    "dev:checkout": "npm run dev -w @analytics-demo/checkout",
+    "test": "npm run test --workspaces --if-present"
+  }
+}

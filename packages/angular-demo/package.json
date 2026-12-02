@@ -1,0 +1,14 @@
+{
+  "name": "@analytics-demo/angular-demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./analytics": "./src/analytics.ts",
+    "./cart": "./src/cart.ts",
+    "./webpack": "./webpack.cjs"
+  },
+  "dependencies": {
+    "@analytics-demo/sdk": "1.0.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "extends": "../../packages/angular-demo/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./.angular/tsc"
+  },
+  "include": [
+    "src/**/*.ts"
+  ]
+}

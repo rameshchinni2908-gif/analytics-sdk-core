@@ -1,0 +1,48 @@
+<section class="intro" aria-labelledby="products-heading">
+  <span class="eyebrow">Fieldshop catalog</span>
+  <h1 id="products-heading">Products</h1>
+  <p>Explore a few everyday goods and add something to your cart.</p>
+</section>
+
+<div class="catalog-layout">
+  <section aria-label="Product catalog">
+    <div class="product-grid">
+      @for (product of products; track product.id) {
+        <article class="product panel">
+          <span class="product-type">{{ product.category }}</span>
+          <h2><button class="product-title" type="button" [attr.aria-pressed]="selected()?.id === product.id" (click)="select(product)">{{ product.name }}</button></h2>
+          <p class="price">{{ formatPrice(product.price) }}</p>
+          <button class="button secondary" [disabled]="cart()[product.id] >= 99" [attr.aria-label]="'Add ' + product.name + ' to cart'" type="button" (click)="add(product)">Add to cart</button>
+        </article>
+      }
+    </div>
+
+    @if (selected(); as product) {
+      <section class="panel item-detail" aria-live="polite">
+        <h2>{{ product.name }}</h2>
+        <p>{{ product.description }}</p>
+      </section>
+    }
+  </section>
+
+  <aside class="panel summary" aria-labelledby="cart-heading">
+    <div class="summary-heading">
+      <h2 id="cart-heading">Your cart</h2>
+      <span>{{ quantity() }} {{ quantity() === 1 ? 'item' : 'items' }}</span>
+    </div>
+    @if (items().length) {
+      <ul class="line-items">
+        @for (line of items(); track line.product.id) {
+          <li>
+            <div><strong>{{ line.product.name }}</strong><br><small>Qty {{ line.quantity }} · {{ formatPrice(line.product.price * line.quantity) }}</small></div>
+            <button class="text-link" type="button" [attr.aria-label]="'Remove ' + line.product.name + ' from cart'" (click)="remove(line.product)">Remove</button>
+          </li>
+        }
+      </ul>
+      <div class="total"><span>Subtotal</span><strong>{{ formatPrice(total()) }}</strong></div>
+    } @else {
+      <p class="empty-cart">Your cart is empty.</p>
+    }
+  </aside>
+</div>
+<p class="visually-hidden" role="status">{{ notice() }}</p>
