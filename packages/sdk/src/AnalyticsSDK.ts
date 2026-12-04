@@ -1,6 +1,7 @@
-import type { Configuration, Initialization, InitOptions, SDKStatus } from './Configuration.js';
+import type { Configuration, Initialization, InitOptions, RoutingRule, SDKStatus } from './Configuration.js';
 import { ConfigManager } from './ConfigManager.js';
-import { EventRouter } from './EventRouter.js';
+import { formatDebugProperties, type AnalyticsDebugEvent, type AnalyticsDebugLifecycle, type AnalyticsDebugProvider, type AnalyticsDebugUpdate } from './Debug.js';
+import { EventRouter, normalizeProviderName } from './EventRouter.js';
 import type { AnalyticsEvent, EventProperties, ProviderInterface } from './Provider.js';
 import { ProviderRegistry } from './ProviderRegistry.js';
 
@@ -14,6 +15,9 @@ export interface LoggerHooks {
   onError?: LogHandler;
   onLog?: (entry: { level: LogLevel; message: string; data?: EventProperties; timestamp: string }) => void;
 }
+
+type DebugEventSnapshot = Pick<AnalyticsDebugEvent, 'id' | 'name' | 'timestamp' | 'properties'>;
+type DebugRouting = Pick<AnalyticsDebugEvent, 'stage'> & Partial<Pick<AnalyticsDebugEvent, 'rules' | 'providers' | 'reason'>>;
 
 interface AnalyticsWindow extends Window {
   __ANALYTICS_SDK__?: AnalyticsSDK;
@@ -36,6 +40,12 @@ export class AnalyticsSDK {
     this.report('warn', 'Analytics provider unavailable', { provider });
   });
   private readonly queuedEvents: { event: AnalyticsEvent; queuedAt: number }[] = [];
+  private readonly debugListeners = new Set<(update: AnalyticsDebugUpdate) => void>();
+  private readonly debugEvents = new WeakMap<AnalyticsEvent, DebugEventSnapshot>();
+  private debugEventId = 0;
+  private configSource?: AnalyticsDebugLifecycle['configSource'];
+  private refreshStatus: AnalyticsDebugLifecycle['refresh'] = 'idle';
+  private lastRefreshAt?: string;
 
   private constructor() {}
 
@@ -59,10 +69,11 @@ export class AnalyticsSDK {
       const maxQueueSize = this.config?.maxQueueSize ?? 100;
       const queueTimeout = this.config?.queueTimeout ?? Number.POSITIVE_INFINITY;
       const now = Date.now();
-      const queued = this.queuedEvents.splice(0, Math.min(this.queuedEvents.length, maxQueueSize));
-      this.queuedEvents.length = 0;
-      for (const { event, queuedAt } of queued) {
-        if (now - queuedAt <= queueTimeout) this.dispatch(event);
+      const queued = this.queuedEvents.splice(0);
+      for (const [index, { event, queuedAt }] of queued.entries()) {
+        if (index >= maxQueueSize) this.reportDebugEvent(event, { stage: 'skipped', reason: 'Configured queue limit reached' });
+        else if (now - queuedAt > queueTimeout) this.reportDebugEvent(event, { stage: 'skipped', reason: 'Queue entry expired' });
+        else this.dispatch(event);
       }
 
       if (this.options?.enablePolling) {
@@ -71,21 +82,33 @@ export class AnalyticsSDK {
         }, this.options.pollingInterval ?? 300_000);
       }
       this.report('info', 'Analytics initialization completed', { status: this.status });
+      this.reportDebugLifecycle();
     }).catch(error => {
       this.state = 'error';
       this.initialization = undefined;
       this.report('error', 'Analytics initialization failed');
+      this.reportDebugLifecycle();
       throw error;
     });
+    this.reportDebugLifecycle();
     return this.initialization;
   }
 
   refresh(): Promise<void> {
     if (!this.options || !this.isInitialized()) return this.initialization ?? Promise.resolve();
     if (!this.reloading) {
-      this.reloading = this.loadConfiguration(this.options).finally(() => {
+      this.refreshStatus = 'refreshing';
+      this.reloading = this.loadConfiguration(this.options).then(() => {
+        this.refreshStatus = 'complete';
+        this.lastRefreshAt = new Date().toISOString();
+      }, (error: unknown) => {
+        this.refreshStatus = 'failed';
+        throw error;
+      }).finally(() => {
         this.reloading = undefined;
+        this.reportDebugLifecycle();
       });
+      this.reportDebugLifecycle();
     }
     return this.reloading;
   }
@@ -113,6 +136,19 @@ export class AnalyticsSDK {
     this.hooks = { ...hooks };
   }
 
+  subscribeDebug(listener: (update: AnalyticsDebugUpdate) => void): () => void {
+    const notify = (update: AnalyticsDebugUpdate): void => {
+      try {
+        listener(update);
+      } catch {
+        // Debug listeners must not interrupt tracking or configuration changes.
+      }
+    };
+    this.debugListeners.add(notify);
+    notify(this.debugLifecycle());
+    return () => this.debugListeners.delete(notify);
+  }
+
   track(name: string, properties?: EventProperties): void;
   track(event: AnalyticsEvent): void;
   track(eventOrName: string | AnalyticsEvent, properties?: EventProperties): void {
@@ -123,7 +159,9 @@ export class AnalyticsSDK {
       this.dispatch(event);
     } else if (this.queuedEvents.length < 100) {
       this.queuedEvents.push({ event, queuedAt: Date.now() });
+      this.reportDebugEvent(event, { stage: 'queued' });
     } else {
+      this.reportDebugEvent(event, { stage: 'skipped', reason: 'SDK queue is full' });
       this.report('debug', 'Analytics event queue is full');
     }
   }
@@ -151,13 +189,92 @@ export class AnalyticsSDK {
     );
     if (source !== 'remote' || !providersReady) this.state = 'degraded';
     else this.state = config.enabled ? 'ready' : 'disabled';
+    this.configSource = source;
     if (source !== 'remote') this.report('warn', 'Using analytics configuration fallback', { source });
   }
 
   private dispatch(input: AnalyticsEvent): void {
     const event = this.enrich(input);
-    const providers = this.eventRouter.select(event.name, this.providerRegistry.getEnabled());
-    for (const provider of providers) this.deliver(provider, () => provider.track(event));
+    const available = this.providerRegistry.getEnabled();
+    let matchedRules: RoutingRule[] | undefined;
+    const providers = this.eventRouter.select(event.name, available, this.debugListeners.size
+      ? (rules) => { matchedRules = rules; } : undefined);
+    const debug = matchedRules && this.describeDispatch(input, matchedRules, available, providers);
+    for (const provider of providers) {
+      this.deliver(provider, () => provider.track(event), debug && (() => debug.failed(provider.name)));
+    }
+    debug?.publish();
+  }
+
+  private describeDispatch(event: AnalyticsEvent, matches: RoutingRule[], available: ProviderInterface[], selected: ProviderInterface[]) {
+    const eligibleNames = new Set(available.map(provider => normalizeProviderName(provider.name)));
+    const selectedNames = new Set(selected.map(provider => normalizeProviderName(provider.name)));
+    const configured = new Map<string, boolean>(this.config?.providers.map(provider => [
+      normalizeProviderName(provider.provider), provider.enabled,
+    ]));
+    const rules = Object.freeze(matches.map(rule => Object.freeze({
+      id: rule.id,
+      pattern: rule.eventPattern,
+      providers: Object.freeze(rule.providers.map(normalizeProviderName)),
+      includeDefaults: rule.includeDefaults === true,
+    })));
+    const names = new Set([...configured.keys(), ...eligibleNames, ...rules.flatMap(rule => rule.providers)]);
+    let providers = Array.from(names, (name): AnalyticsDebugProvider => {
+      if (selectedNames.has(name)) return { name, selected: true, status: 'Dispatched' };
+      const reason = eligibleNames.has(name) ? 'Excluded by routing'
+        : configured.get(name) && this.config?.enabled ? 'Unavailable' : 'Disabled or unconfigured';
+      return { name, selected: false, status: 'Skipped', reason };
+    });
+    let published = false;
+    const publish = () => {
+      published = true;
+      this.reportDebugEvent(event, { stage: 'routed', rules, providers });
+    };
+    return {
+      publish,
+      failed(name: string) {
+        const normalizedName = normalizeProviderName(name);
+        providers = providers.map(provider => provider.name === normalizedName
+          ? { ...provider, status: 'Failed' } : provider);
+        if (published) publish();
+      },
+    };
+  }
+
+  private reportDebugEvent(event: AnalyticsEvent, routing: DebugRouting): void {
+    if (!this.debugListeners.size) return;
+    let snapshot = this.debugEvents.get(event);
+    if (!snapshot) {
+      snapshot = {
+        id: ++this.debugEventId,
+        name: event.name,
+        timestamp: event.timestamp ?? new Date().toISOString(),
+        properties: formatDebugProperties(event.properties),
+      };
+      this.debugEvents.set(event, snapshot);
+    }
+    const update: AnalyticsDebugEvent = Object.freeze({
+      ...snapshot,
+      kind: 'event',
+      stage: routing.stage,
+      reason: routing.reason,
+      rules: routing.rules ?? Object.freeze([]),
+      providers: Object.freeze((routing.providers ?? []).map(provider => Object.freeze({ ...provider }))),
+    });
+    for (const listener of this.debugListeners) listener(update);
+  }
+
+  private debugLifecycle(): AnalyticsDebugLifecycle {
+    return Object.freeze({
+      kind: 'lifecycle', status: this.status, configSource: this.configSource,
+      refresh: this.refreshStatus, lastRefreshAt: this.lastRefreshAt,
+    });
+  }
+
+  private reportDebugLifecycle(): void {
+    if (!this.debugListeners.size) return;
+    const update = this.debugLifecycle();
+    for (const listener of this.debugListeners) listener(update);
   }
 
   private enrich(event: AnalyticsEvent): AnalyticsEvent {
@@ -175,8 +292,11 @@ export class AnalyticsSDK {
     return { ...event, metadata: { ...metadata, ...event.metadata, ...settings?.customFields } };
   }
 
-  private deliver(provider: ProviderInterface, send: () => void | Promise<void>): void {
-    const onFailure = () => this.report('warn', 'Analytics provider could not deliver an event', { provider: provider.name });
+  private deliver(provider: ProviderInterface, send: () => void | Promise<void>, onDebugFailure?: () => void): void {
+    const onFailure = () => {
+      this.report('warn', 'Analytics provider could not deliver an event', { provider: provider.name });
+      onDebugFailure?.();
+    };
     try {
       void Promise.resolve(send()).catch(onFailure);
     } catch {

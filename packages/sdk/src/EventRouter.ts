@@ -31,8 +31,9 @@ export class EventRouter {
     });
   }
 
-  select(event: string, available: ProviderInterface[]): ProviderInterface[] {
+  select(event: string, available: ProviderInterface[], onMatch?: (rules: RoutingRule[]) => void): ProviderInterface[] {
     const matches = this.rules.filter(route => route.matches(event));
+    onMatch?.(matches.map(({ rule }) => rule));
     if (matches.length === 0 || matches.some(({ rule }) => rule.includeDefaults)) return available;
 
     const names = new Set(matches.flatMap(({ rule }) => rule.providers.map(normalizeProviderName)));

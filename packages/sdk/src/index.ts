@@ -3,6 +3,7 @@ import { AnalyticsSDK } from './AnalyticsSDK.js';
 export const analytics = AnalyticsSDK.getInstance();
 export { AnalyticsSDK };
 export type { LoggerHooks } from './AnalyticsSDK.js';
+export type { AnalyticsDebugEvent, AnalyticsDebugLifecycle, AnalyticsDebugUpdate } from './Debug.js';
 export { ConfigurationSchema, RoutingRuleSchema } from './Configuration.js';
 export type {
   Configuration,
