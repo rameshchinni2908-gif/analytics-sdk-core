@@ -58,7 +58,7 @@ class Overview {
     </header>
     <main class="shell"><router-outlet /></main>
     @if (showDebugger) {
-      <details class="panel event-debugger">
+      <details class="panel event-debugger" [open]="debugRequested">
         <summary>Analytics Debug Panel ({{ events().length }})</summary>
         <div class="debugger-body">
           <div class="debugger-toolbar">
@@ -159,7 +159,8 @@ class Host {
   private latestEventId = 0;
   readonly status = signal('Connecting');
   readonly navigate = recordNavigation;
-  readonly showDebugger = isDevMode();
+  readonly debugRequested = new URLSearchParams(location.search).get('analyticsDebug') === '1';
+  readonly showDebugger = isDevMode() || this.debugRequested;
   readonly events = signal<AnalyticsDebugEvent[]>([]);
   readonly lifecycle = signal<AnalyticsDebugLifecycle | null>(null);
 
