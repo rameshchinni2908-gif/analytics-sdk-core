@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, isDevMode, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { NavigationEnd, provideRouter, Router, RouterLink, RouterLinkActive, RouterOutlet, withInMemoryScrolling } from '@angular/router';
@@ -57,27 +57,23 @@ class Overview {
       </div>
     </header>
     <main class="shell"><router-outlet /></main>
-    @if (showDebugger) {
-      <details class="panel event-debugger" [open]="debugRequested">
+    @if (lifecycle(); as sdk) {
+      <details class="panel event-debugger" open>
         <summary>Analytics Debug Panel ({{ events().length }})</summary>
         <div class="debugger-body">
           <div class="debugger-toolbar">
-            @if (lifecycle(); as sdk) {
-              <p>SDK · {{ sdk.status }} @if (sdk.configSource) { · Config from {{ sdk.configSource }} }</p>
-            }
+            <p>SDK · {{ sdk.status }} @if (sdk.configSource) { · Config from {{ sdk.configSource }} }</p>
             <button type="button" class="text-link" (click)="events.set([])" [disabled]="!events().length">Clear</button>
           </div>
-          @if (lifecycle(); as sdk) {
-            <p>Config refresh ·
-              @switch (sdk.refresh) {
-                @case ('idle') { No refresh yet }
-                @case ('refreshing') { In progress }
-                @case ('complete') { Complete }
-                @case ('failed') { Failed }
-              }
-              @if (sdk.lastRefreshAt) { · Last completed <time>{{ sdk.lastRefreshAt }}</time> }
-            </p>
-          }
+          <p>Config refresh ·
+            @switch (sdk.refresh) {
+              @case ('idle') { No refresh yet }
+              @case ('refreshing') { In progress }
+              @case ('complete') { Complete }
+              @case ('failed') { Failed }
+            }
+            @if (sdk.lastRefreshAt) { · Last completed <time>{{ sdk.lastRefreshAt }}</time> }
+          </p>
           <p class="debugger-note">Dispatched marks SDK handoff to the provider. Provider receipt is unverified.</p>
           @for (entry of events(); track entry.id) {
             <details class="debugger-event">
@@ -159,15 +155,11 @@ class Host {
   private latestEventId = 0;
   readonly status = signal('Connecting');
   readonly navigate = recordNavigation;
-  readonly debugRequested = new URLSearchParams(location.search).get('analyticsDebug') === '1';
-  readonly showDebugger = isDevMode() || this.debugRequested;
   readonly events = signal<AnalyticsDebugEvent[]>([]);
   readonly lifecycle = signal<AnalyticsDebugLifecycle | null>(null);
 
   constructor() {
-    if (this.showDebugger) {
-      inject(DestroyRef).onDestroy(analytics.subscribeDebug((update) => this.recordDebugUpdate(update)));
-    }
+    inject(DestroyRef).onDestroy(analytics.subscribeDebug((update) => this.recordDebugUpdate(update)));
     const router = inject(Router);
     router.events.pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed())
       .subscribe((event) => {
